@@ -123,6 +123,7 @@ Automate trade research, evaluation, and discovery while keeping trade execution
 - [x] Document the shared proof, demand, fee, and OP rules and add scripts to sync and validate the packaged references.
 - [x] Add ten repository-only eval cases and walk through them against the baseline and standalone instructions.
 - [x] Add plain-language user directives, skip and confidence notes, and examples to both standalone skills. Sync the shared reference and refresh both installable ZIPs.
+- [x] Add fixture evals for both skills' directives, supplied facts, and interactions with risk, scope, and untrusted data.
 
 Use qualitative judgment without an arbitrary weighted score. The shared system runs inside Roxol without a separate AI server.
 
