@@ -130,6 +130,7 @@ The inbound skill uses the [shared item profile](#3-build-the-shared-item-assess
 
 - [x] Start with one trade-context call for both baskets and request ownership history when copy identifiers are available.
 - [x] Lead with W, L, or Fair. Reserve Fair for genuinely balanced trades and report net fee-adjusted OP or lowball, decisive reasoning, and supporting proofs.
+- [x] Check the sender's public Limiteds inventory before recommending a pass on a live inbound. Give a supported counter or explain why no suitable counter was found, and refresh the inbound skill ZIP.
 - [x] Rank inbound evidence and prioritize trade demand and net Value when comparable completed trades are sparse, stale, or biased. Update the installable ZIP.
 - [x] Default inbound verdicts to profit-maximizing trading, adjust evidence weights for stated Robux, keep, or upgrade goals, and give one conditional line when an unstated goal would change a borderline verdict. Update the installable ZIP.
 - [x] Add swap-velocity ratings and coverage checks to the evidence ranking, label projected or unreliable RAP fallbacks in the math, and update the installable ZIP.
