@@ -1,0 +1,2 @@
+/scripts/check-skills.sh text eol=lf
+/scripts/sync-shared-refs.sh text eol=lf
