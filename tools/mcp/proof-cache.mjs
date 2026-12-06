@@ -135,15 +135,17 @@ export async function openProofCache(directory, imported, now = Date.now) {
     const evidence = readEvidence(attachment);
     const verified = completed === true && baskets && robux && robuxBasis;
     if (!verified) {
-      if (!evidence) return { status: "image_not_opened", postId };
+      if (!evidence) return { status: "image_not_opened", reason: "open_original_screenshot_first", postId };
       await saveTranscript(attachment, evidence, notes, completed);
-      return { status: "transcript_saved", postId };
+      const reason = completed === null ? "completion_unclear" :
+        completed === false ? "trade_not_completed" : "structured_terms_missing";
+      return { status: "transcript_saved", reason, postId };
     }
-    if (reviews.has(postId)) return { status: "already_reviewed", postId };
-    if (!evidence) return { status: "image_not_opened", postId };
+    if (reviews.has(postId)) return { status: "already_reviewed", reason: "first_structured_review_retained", postId };
+    if (!evidence) return { status: "image_not_opened", reason: "open_original_screenshot_first", postId };
     if (pendingReviews.has(postId)) {
       const result = await pendingReviews.get(postId);
-      return result.status === "saved" ? { status: "already_reviewed", postId } : result;
+      return result.status === "saved" ? { status: "already_reviewed", reason: "first_structured_review_retained", postId } : result;
     }
     const pending = (async () => {
       const review = { postId, attachment, source: `${proofOrigin.url}/${postId}`,
@@ -154,7 +156,7 @@ export async function openProofCache(directory, imported, now = Date.now) {
         afterFees: proofRobux(baskets, robux.map((amount) => ({ amount, basis: robuxBasis }))) };
       await writeJson(path.join(reviewDir, `${postId}.json`), review);
       addReview(review);
-      return { status: "saved", postId };
+      return { status: "saved", reason: "completed_trade_terms_saved", postId };
     })().finally(() => pendingReviews.delete(postId));
     pendingReviews.set(postId, pending);
     return pending;

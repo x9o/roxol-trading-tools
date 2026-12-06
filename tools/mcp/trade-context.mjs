@@ -1,13 +1,14 @@
 import { z } from "zod";
 import { copyHistory, findItems, history, itemStatsBatch, sourceIndex, tradeProofs } from "./data.mjs";
-import { getItemProfile } from "./item-profile.mjs";
+import { currentRap, getItemProfile } from "./item-profile.mjs";
+import { day, iso, salePriceSample, trackedCoversAll } from "./market-metrics.mjs";
 import { proofOrigin, tradeRobuxAfterFee } from "./proofs.mjs";
 import { comparableOverpay } from "./comparable-overpay.mjs";
 import { buildCopyRisk, canCheckReports, ownershipSampleLimit, readCopyReports } from "./copy-risk.mjs";
 import market from "../../extension/background/public-market.js";
 import targets from "../../extension/shared/market_targets.js";
 
-const { idOf, copyIdOf, keyOf } = targets;
+const { idOf, copyIdOf, keyOf, rolimonsSalesUrl } = targets;
 const id = z.string().regex(/^[1-9]\d{0,19}$/);
 const kind = z.enum(["asset", "bundle"]);
 const query = z.string().trim().min(1).max(100);
@@ -16,7 +17,7 @@ const instanceId = z.string().trim().refine((value) => copyIdOf(value) && !idOf(
 const itemInput = z.strictObject({
   id: id.optional(), query: query.optional(), kind: kind.optional(),
   quantity: z.number().int().min(1).max(4).default(1),
-  uaid: id.optional(), collectibleInstanceId: instanceId.optional(),
+  uaid: id.optional(), collectibleInstanceId: instanceId.optional(), serial: id.optional(),
 }).refine(({ id, query, uaid, collectibleInstanceId, quantity }) =>
   !(id && query) && Boolean(id || query || uaid || collectibleInstanceId) &&
     (!(uaid || collectibleInstanceId) || quantity === 1),
@@ -32,10 +33,14 @@ export const tradeContextInput = z.strictObject({
   give: sideInput.optional().describe("Your offer."),
   receive: sideInput.optional().describe("The other player's offer."),
   tradeId: id.optional(),
+  excludePostId: id.optional().describe("Discord proof post ID for the trade being evaluated."),
+  compact: z.boolean().default(true).describe("Bound displayed evidence and omit detailed market data by default."),
+  includeSalesHistory: z.boolean().optional().describe("Include sales, resale and Value-change rows."),
+  includeResellerListings: z.boolean().optional().describe("Include Roblox reseller depth and listings."),
   proofLimit: z.number().int().min(0).max(10).default(3)
-    .describe("Maximum proof posts displayed per item. The benchmark uses all eligible available proofs. Zero skips proofs."),
-  discussionLimit: z.number().int().min(0).max(10).default(3)
-    .describe("Maximum Discord discussion posts per distinct item. Zero skips discussion search."),
+    .describe("Maximum proof posts displayed across a compact response, or per item in full context. Zero skips proofs."),
+  discussionLimit: z.number().int().min(0).max(10).optional()
+    .describe("Maximum discussion posts per item. Defaults to zero in compact mode and three otherwise."),
   ownershipLimit: z.number().int().min(0).max(20).default(0)
     .describe("Maximum ownership observations shown per known copy. Zero omits the history rows. Copy risk screening runs independently."),
 }).refine(({ give, receive, tradeId }) => tradeId || give?.items.length || receive?.items.length || give?.robux || receive?.robux,
@@ -46,15 +51,15 @@ function copyIds({ uaid, collectibleInstanceId }) {
 }
 
 async function resolveItem(input, lookUpCopy, ref) {
-  const { id, query, kind, quantity = 1, ...copy } = typeof input === "string"
+  const { id, query, kind, serial, quantity = 1, ...copy } = typeof input === "string"
     ? { query: input } : input;
   const hasCopy = Boolean(copy.uaid || copy.collectibleInstanceId);
   const numericId = id ?? idOf(query);
-  const entry = { quantity };
+  const entry = { quantity, ...(serial ? { serial } : {}) };
   let target = numericId ? { kind: kind ?? "asset", id: numericId } : null;
   let lookup;
   if (query && !numericId) {
-    const search = await findItems({ query, kind, exact: true, suggestPartials: true, limit: 4 });
+    const search = await findItems({ query, kind, serial, exact: true, suggestPartials: true, limit: 4 });
     if (search.total === 1) {
       const [match] = search.items;
       target = { kind: match.kind, id: match.id };
@@ -157,19 +162,33 @@ function addProofDetails(row, proofs) {
   if (row.transcripts) post.transcripts = row.transcripts;
 }
 
-function addProofs(result, proofs, proofRecords, ref) {
+function addProofs(result, proofs, proofRecords, ref, compact) {
   for (const row of result.benchmarkRecords ?? []) {
     const previous = proofRecords.get(row.postId);
     if (!previous || (!(previous.reviewed || previous.baskets) && (row.reviewed || row.baskets))) {
       proofRecords.set(row.postId, row);
     }
   }
-  for (const row of result.records ?? []) addProofDetails(row, proofs);
+  if (!compact) for (const row of result.records ?? []) addProofDetails(row, proofs);
   return {
     source: ref(result),
     ...(result.discord ? { discord: ref(result.discord) } : {}),
     ...(result.records ? { postIds: result.records.map(({ postId }) => postId), hasMore: result.hasMore } : {}),
   };
+}
+
+function compactProof(row, attachments, limit) {
+  const review = row.reviewed ?? row;
+  const links = row.attachmentLinks ?? (review.attachment && review.imageUrl
+    ? [{ attachment: review.attachment, imageUrl: review.imageUrl }] : []);
+  const selected = links.filter(({ attachment }) => attachments.has(attachment));
+  const attachmentLinks = selected.length ? selected.slice(0, limit) : links.slice(0, 2);
+  return { discordUrl: row.discordUrl, discord: {
+    postedAt: row.postedAt, content: row.content?.slice(0, 240),
+    attachments: attachmentLinks.length ? attachmentLinks.map(({ attachment }) => attachment) :
+      row.attachments?.slice(0, 2) ?? (review.attachment ? [review.attachment] : []),
+    attachmentLinks,
+  } };
 }
 
 function sideTotals(entries, items, robux, effectiveRobux) {
@@ -181,26 +200,32 @@ function sideTotals(entries, items, robux, effectiveRobux) {
       if (resolution || metric == null) missingCopies += quantity;
       else total += metric * quantity;
     }
-    return { subtotal: Number.isSafeInteger(total) ? total : null, missingCopies };
+    return { subtotal: Number.isSafeInteger(total * 2) ? total : null, missingCopies };
   };
   const knownRap = tally("rap");
   const knownValue = tally("value");
+  const knownExitPrice = tally("recentMedianSalePrice");
   const rap = knownRap.missingCopies ? null : knownRap.subtotal;
   const value = knownValue.missingCopies ? null : knownValue.subtotal;
-  const withRobux = (amount) => amount != null && effectiveRobux != null && Number.isSafeInteger(amount + effectiveRobux)
+  const exitPrice = knownExitPrice.missingCopies ? null : knownExitPrice.subtotal;
+  const withRobux = (amount) => amount != null && effectiveRobux != null && Number.isSafeInteger((amount + effectiveRobux) * 2)
     ? amount + effectiveRobux : null;
   return { items: entries, robux, ...(robux !== effectiveRobux ? { effectiveRobux } : {}),
     itemRap: rap, itemValue: value, totalRap: withRobux(rap), totalValue: withRobux(value),
-    ...(knownRap.missingCopies || knownValue.missingCopies ? { knownTotals: {
+    itemExitPrice: exitPrice, totalExitPrice: withRobux(exitPrice),
+    ...(knownRap.missingCopies || knownValue.missingCopies || knownExitPrice.missingCopies ? { knownTotals: {
       itemRap: knownRap.subtotal, itemValue: knownValue.subtotal,
       totalRap: withRobux(knownRap.subtotal), totalValue: withRobux(knownValue.subtotal),
       missingRapCopies: knownRap.missingCopies, missingValueCopies: knownValue.missingCopies,
+      itemExitPrice: knownExitPrice.subtotal, totalExitPrice: withRobux(knownExitPrice.subtotal),
+      missingExitPriceCopies: knownExitPrice.missingCopies,
     } } : {}),
   };
 }
 
 export async function tradeContext(args, reviewed, readLiveProofs, proofOptions, readDiscussions) {
-  const { give, receive, tradeId, proofLimit, ownershipLimit, discussionLimit } = args;
+  const { give, receive, tradeId, excludePostId, proofLimit, ownershipLimit, compact = true,
+    includeSalesHistory = !compact, includeResellerListings = !compact, discussionLimit = compact ? 0 : 3 } = args;
   const { sources, ref } = sourceIndex();
   const copyReads = new Map();
   async function lookUpCopy(copy) {
@@ -233,7 +258,10 @@ export async function tradeContext(args, reviewed, readLiveProofs, proofOptions,
 
   const proofs = {};
   const proofRecords = new Map();
-  const marketStats = itemStatsBatch([...targetsByKey.values()]);
+  const displayedRecords = new Map();
+  const now = Date.now();
+  const exitWindowStart = now - 30 * day;
+  const marketStats = itemStatsBatch([...targetsByKey.values()], { includeResellerDepth: includeResellerListings });
   const discussion = discussionLimit && readDiscussions ? Promise.all(marketStats).then(async (stats) => {
     const requests = stats.flatMap(({ rolimons, routility, roblox }, index) => {
       const acronym = rolimons.data?.acronym ?? routility.data?.acronym;
@@ -249,23 +277,35 @@ export async function tradeContext(args, reviewed, readLiveProofs, proofOptions,
 
   const items = Object.fromEntries(await Promise.all([...targetsByKey].map(async ([key, item], index) => {
     const page = 1;
-    const [stats, profile, sales, resale, changes, evidence] = await Promise.all([
+    const [stats, rap, profile, tracked, sales, resale, changes, evidence] = await Promise.all([
       marketStats[index],
-      getItemProfile(item, marketStats[index], proofOptions?.readAliases),
-      history(item, { series: "rolimons_sales", page, limit: 3 }),
-      history(item, { series: "roblox_resale", page, limit: 7 }),
-      history(item, { series: "rolimons_value_changes", page, limit: 1 }),
+      compact ? Promise.all([marketStats[index], market.readResale(item)]).then(([stats, resale]) => currentRap(stats, resale)) : null,
+      compact ? null : getItemProfile(item, marketStats[index], proofOptions?.readAliases),
+      market.readTrackedSales(item),
+      includeSalesHistory ? history(item, { series: "rolimons_sales", page, limit: 3 }) : null,
+      includeSalesHistory ? history(item, { series: "roblox_resale", page, limit: 7 }) : null,
+      includeSalesHistory ? history(item, { series: "rolimons_value_changes", page, limit: 1 }) : null,
       proofLimit ? tradeProofs(reviewed, item, { page, limit: proofLimit, includeBenchmarkRecords: Boolean(give && receive) },
         readLiveProofs, proofOptions) : null,
     ]);
+    for (const row of evidence?.records ?? []) displayedRecords.set(row.postId, row);
+    const trackedSales = tracked.sales?.filter(({ time }) => time <= now) ?? [];
+    const { medianSalePrice, pricedSalesInWindow } = salePriceSample(trackedSales.filter(({ time }) => time >= exitWindowStart));
+    const snapshot = itemSnapshot(stats, profile ?? { rap, name: (stats.rolimons.data?.name ?? stats.roblox.data?.name ??
+      stats.routility.data?.name)?.trim() }, ref);
+    const { name, acronym, demand, demandProvider, value, valueBasis, rap: itemRap, rapProvider } = snapshot;
     return [key, {
-      ...itemSnapshot(stats, profile, ref),
-      profile,
-      robloxResellerDepth: profile.robloxResellerDepth,
-      sales: marketSample(sales, ref),
-      robloxResale: marketSample(resale, ref),
-      valueChanges: marketSample(changes, ref),
-      ...(evidence ? { proofs: addProofs(evidence, proofs, proofRecords, ref) } : {}),
+      ...(compact ? { name, acronym, demand, demandProvider, value, valueBasis, rap: itemRap, rapProvider,
+        rolimonsValue: stats.rolimons.data?.value ?? null, routilityValue: stats.routility.data?.value || null } : snapshot),
+      recentMedianSalePrice: medianSalePrice,
+      exitPriceEvidence: { pricedSalesInWindow, windowCovered: tracked.status === "ok" &&
+        (trackedSales.at(-1)?.time <= exitWindowStart || trackedCoversAll(tracked)),
+      source: ref({ source: rolimonsSalesUrl(item), status: tracked.status,
+        checkedAt: tracked.checkedAt ? iso(tracked.checkedAt) : null }) },
+      ...(profile ? { profile: includeResellerListings ? profile : { ...profile, robloxResellerDepth: undefined } } : {}),
+      ...(includeResellerListings ? { robloxResellerDepth: stats.robloxResellerDepth } : {}),
+      ...(sales ? { sales: marketSample(sales, ref), robloxResale: marketSample(resale, ref), valueChanges: marketSample(changes, ref) } : {}),
+      ...(evidence ? { proofs: addProofs(evidence, proofs, proofRecords, ref, compact) } : {}),
     }];
   })));
 
@@ -289,16 +329,44 @@ export async function tradeContext(args, reviewed, readLiveProofs, proofOptions,
   const difference = (field) => haveOffers && given[field] != null && received[field] != null
     ? received[field] - given[field] : null;
   const comparables = proofLimit && haveOffers ? await comparableOverpay({
-    given, received, proofRecords, tradeId, feed: resolved.length ? await market.readItemFeed() : null,
+    given, received, proofRecords, tradeId, excludePostId, now, feed: resolved.length ? await market.readItemFeed() : null,
   }) : null;
-  if (comparables) {
+  if (compact && proofLimit) {
+    const prioritized = comparables ? [
+      ...comparables.samples.toSorted((a, b) => Number(b.match === "exact_baskets") - Number(a.match === "exact_baskets")),
+      ...comparables.nearby.samples, ...comparables.historicalOverpay.samples,
+    ] : [];
+    const excluded = new Set(comparables?.selfMatches?.map(({ postId }) => postId));
+    if (excludePostId) excluded.add(excludePostId);
+    const postIds = [...new Set([...prioritized.map(({ postId }) => postId), ...displayedRecords.keys()])]
+      .filter((postId) => !excluded.has(postId)).slice(0, proofLimit);
+    const included = new Set(postIds);
+    for (const postId of postIds) {
+      const attachments = new Set(prioritized.filter((sample) => sample.postId === postId).map(({ attachment }) => attachment));
+      proofs[postId] = compactProof(proofRecords.get(postId) ?? displayedRecords.get(postId), attachments, proofLimit * 3);
+    }
+    for (const stats of [comparables, comparables?.nearby, comparables?.historicalOverpay].filter(Boolean)) {
+      const samples = stats.samples.filter(({ postId }) => included.has(postId)).slice(0, proofLimit);
+      stats.omittedSamples = stats.samples.length - samples.length;
+      stats.samples = samples;
+    }
+    for (const item of Object.values(items)) if (item.proofs?.postIds) {
+      item.proofs.hasMore ||= item.proofs.postIds.some((postId) => !included.has(postId));
+      item.proofs.postIds = item.proofs.postIds.filter((postId) => included.has(postId));
+    }
+    if (comparables) delete comparables.historicalOverpay.sources;
+  } else if (comparables) {
     const cited = [...comparables.samples, ...comparables.nearby.samples, ...comparables.historicalOverpay.samples];
     for (const { postId } of cited) addProofDetails(proofRecords.get(postId), proofs);
+    for (const match of comparables.selfMatches ?? []) if (proofs[match.postId]) Object.assign(proofs[match.postId], match);
   }
   return {
     ...(tradeId ? { tradeId, tradeLookup: ref({ source: `https://trades.roblox.com/v2/trades/${tradeId}`,
       status: "unavailable", reason: "requires_authorized_roblox_session" }) } : {}),
-    give: given, receive: received, nominalWL: { rap: difference("totalRap"), value: difference("totalValue") },
+    side: "you", give: given, receive: received,
+    nominalWL: { perspective: "received_minus_given_after_robux_fee",
+      rap: difference("totalRap"), value: difference("totalValue"), exitPrice: difference("totalExitPrice") },
+    exitPriceBasis: { method: "median_rolimons_tracked_sale_price", from: iso(exitWindowStart), through: iso(now) },
     ...(comparables ? { comparableOverpay: comparables } : {}),
     ...(discussion ? { communityDiscussions: await discussion } : {}),
     items, ...(proofLimit ? { proofOrigin, proofs } : {}), ...(ownershipLimit ? { ownership } : {}), sources,

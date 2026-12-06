@@ -107,6 +107,8 @@ test("the existing MCP endpoint saves text without authentication and later clie
   assert.equal((await reviewer.callTool({ name: "get_trade_proof_image", arguments: { attachment } })).isError, undefined);
   const results = await Promise.all([submit(reviewer), submit(reviewer)]);
   assert.deepEqual(results.map(({ structuredContent }) => structuredContent.status).sort(), ["already_reviewed", "saved"]);
+  assert.deepEqual(results.map(({ structuredContent }) => structuredContent.reason).sort(),
+    ["completed_trade_terms_saved", "first_structured_review_retained"]);
   assert.equal(imageReads, 1);
   const opened = await reviewer.callTool({ name: "get_trade_proof_image", arguments: { attachment: referenceImage } });
   assert.equal(opened.content[0].type, "image");
@@ -114,6 +116,7 @@ test("the existing MCP endpoint saves text without authentication and later clie
     attachment: referenceImage, completed: null, notes: "Reference only",
   } });
   assert.equal(submitted.structuredContent.status, "transcript_saved");
+  assert.equal(submitted.structuredContent.reason, "completion_unclear");
   assert.equal(imageReads, 2);
   await reviewer.close();
   await new Promise((resolve) => server.close(resolve));
@@ -920,7 +923,7 @@ test("MCP discovers tools and returns source data, cache hits, and proof coverag
   assert.deepEqual(withAdds.candidates, [{
     give: { items: [{ id: "25", uaid: "801" }, { id: "25", uaid: "802" }], robux: 45 },
     receive: { items: [{ id: "27", uaid: "710" }, { id: "28", uaid: "713" }, { id: "28", uaid: "712" }], robux: 45 },
-    giveTotal: 285, receiveTotal: 262, overpay: 23, direction: "downgrade", demandImprovement: null, unknownHoldUaids: ["712"],
+    giveTotal: 285, receiveTotal: 262, overpay: 23, side: "you", youPay: 285, youReceive: 262, direction: "downgrade", demandImprovement: null, unknownHoldUaids: ["712"],
   }]);
   assert.equal(withAdds.robuxCapFiltered, false);
   assert.deepEqual(withAdds.unfilledRequestedAssetIds, []);
@@ -1140,7 +1143,7 @@ test("MCP discovers tools and returns source data, cache hits, and proof coverag
   assert.deepEqual(await call("get_item_stats", { id: assetId }), stats);
   assert.equal(urls.filter((url) => url.startsWith(depth.source)).length, 2);
   const [partialContext, bundleStats, unvaluedStats, unknownStats] = await Promise.all([
-    call("get_trade_context", { give: { items: [biaId] }, proofLimit: 0 }),
+    call("get_trade_context", { give: { items: [biaId] }, proofLimit: 0, compact: false }),
     call("get_item_stats", { id: "12345", kind: "bundle" }),
     call("get_item_stats", { id: "9" }),
     call("get_item_stats", { id: "777" }),
@@ -1178,7 +1181,7 @@ test("MCP discovers tools and returns source data, cache hits, and proof coverag
     call("get_item_profile", { id: iceValkId }),
   ]);
   const demand = profile.tradeDemand;
-  assert.equal(demand.rating, 63);
+  assert.equal(demand.rating, undefined);
   assert.equal(demand.status, "partial");
   assert.equal(demand.reason, "peer_coverage");
   assert.equal(demand.distinctSwaps, 51);
@@ -1190,14 +1193,14 @@ test("MCP discovers tools and returns source data, cache hits, and proof coverag
   assert.equal(demand.comparison.ratedPeers, 4);
   assert.deepEqual(demand.comparison.peers.map(({ swapsPer1000TrackedCopies }) => swapsPer1000TrackedCopies),
     [100, 30, 51, null, 0]);
-  assert.equal(fedoraProfile.tradeDemand.rating, 100);
+  assert.equal(fedoraProfile.tradeDemand.rating, undefined);
   assert.equal(bundleProfile.tradeDemand.assetId, "44444");
   assert.equal(bundleProfile.tradeDemand.distinctSwaps, 0);
   assert.equal(bundleProfile.tradeDemand.bundleMapping.status, "ok");
-  assert.equal(unknownProfile.tradeDemand.rating, null);
+  assert.equal(unknownProfile.tradeDemand.rating, undefined);
   assert.equal(unknownProfile.tradeDemand.reason, "no_tracked_copies");
   const { tradeDemand: interruptedDemand, rolimonsDemand } = await call("get_item_profile", { id: "72" });
-  assert.equal(interruptedDemand.rating, null);
+  assert.equal(interruptedDemand.rating, undefined);
   assert.equal(interruptedDemand.status, "partial");
   assert.equal(interruptedDemand.distinctSwaps, null);
   assert.equal(interruptedDemand.history.reason, "history_unavailable");
@@ -1289,7 +1292,7 @@ test("MCP discovers tools and returns source data, cache hits, and proof coverag
   assert.equal(iceWeek.salePriceRisk.volatilityPercent, null);
   assert.ok(iceWeek.salePriceRisk.maxDrawdown.percent > 0);
   assert.equal(unknownProfile.historicalSalePriceRisk.maxDrawdown, null);
-  const analyticsOffer = await call("get_trade_context", {
+  const analyticsOffer = await call("get_trade_context", { compact: false,
     give: { items: [biaId] }, receive: { items: [fedoraId], robux: 1000 }, proofLimit: 0, discussionLimit: 0,
   });
   assert.equal(analyticsOffer.nominalWL.value, 700);
@@ -1304,7 +1307,7 @@ test("MCP discovers tools and returns source data, cache hits, and proof coverag
   assert.deepEqual(partialContext.items[`asset:${biaId}`].profile.robloxResellerDepth, partialDepth);
   assert.deepEqual(partialContext.items[`asset:${biaId}`].profile.valuationComparison, biaProfile.valuationComparison);
   assert.deepEqual(partialContext.items[`asset:${biaId}`].profile.supply, biaProfile.supply);
-  const opposing = await call("get_trade_context", {
+  const opposing = await call("get_trade_context", { compact: false,
     give: { items: [assetId] }, receive: { items: [biaId], robux: 1000 }, proofLimit: 0, discussionLimit: 0,
   });
   const netByProvider = (provider) => {
@@ -1573,7 +1576,14 @@ test("MCP discovers tools and returns source data, cache hits, and proof coverag
   assert.equal(screenshot.status, "indexed");
   assert.equal(screenshot.tradeId, "777001");
   const { overpayStats: parsedStats, ...parsedGroups } = parsed.comparableProofs;
-  assert.deepEqual(parsedGroups, { total: 2, evidenceCount: 2, conflictingGroups: 0, records: [
+  const withoutPerspective = ({ records, ...group }) => ({ ...group,
+    records: records.map(({ side, basketSide, youPay, youReceive, pricedEvidence, ...record }) => record),
+  });
+  const pricedProof = parsedGroups.records.find(({ overpay }) => overpay !== null);
+  assert.equal(pricedProof.side, "giving_searched_item");
+  assert.equal(pricedProof.basketSide, 0);
+  assert.equal(pricedProof.youReceive - pricedProof.youPay, pricedProof.overpay);
+  assert.deepEqual(withoutPerspective(parsedGroups), { total: 2, evidenceCount: 2, conflictingGroups: 0, records: [
     { representative: { postId, reviewed: true }, evidence: [{ postId, reviewed: true }],
       overpay: null, reason: "unknown_robux_or_fee" },
     { representative: { postId, attachment }, evidence: [{ postId, attachment }], tradeId: "777001", overpay: 24050 },
@@ -1622,7 +1632,7 @@ test("MCP discovers tools and returns source data, cache hits, and proof coverag
   const [firstGroupPage, secondGroupPage] = await Promise.all([groupedPage(1), groupedPage(2)]);
   assert.deepEqual(firstGroupPage.records.map(({ postId }) => postId), [newerId]);
   const { overpayStats: firstStats, ...firstGroups } = firstGroupPage.comparableProofs;
-  assert.deepEqual(firstGroups, { total: 3, evidenceCount: 5, conflictingGroups: 0, records: [
+  assert.deepEqual(withoutPerspective(firstGroups), { total: 3, evidenceCount: 5, conflictingGroups: 0, records: [
     { representative: { postId: newerId, attachment: partialAttachment }, tradeId: "777001", evidence: [
       { postId: newerId, attachment: partialAttachment },
       { postId, attachment: legacyAttachment },
@@ -1631,7 +1641,7 @@ test("MCP discovers tools and returns source data, cache hits, and proof coverag
     { representative: { postId: newerId, attachment: unavailableAttachment },
       evidence: [{ postId: newerId, attachment: unavailableAttachment }], overpay: -930 },
   ] });
-  assert.deepEqual(secondGroupPage.comparableProofs.records, [
+  assert.deepEqual(withoutPerspective(secondGroupPage.comparableProofs).records, [
     { representative: { postId, reviewed: true }, evidence: [{ postId, reviewed: true }],
       overpay: null, reason: "unknown_robux_or_fee" },
   ]);
@@ -1659,7 +1669,7 @@ test("MCP discovers tools and returns source data, cache hits, and proof coverag
     median: -24086, range: [-24086, -24086], lowballCount: 1, lowballFrequency: 1 });
   assert.deepEqual(await statsFor([storedScreenshot, changedAmount]), { ...emptyStats, unpricedCount: 1 });
 
-  const context = await call("get_trade_context", {
+  const context = await call("get_trade_context", { compact: false,
     give: { items: ["SKOTN", { query: "Silver King of the Night", uaid }], robux: 100 },
     receive: { items: ["9"], robux: 300 }, tradeId: "123", proofLimit: 2, ownershipLimit: 2,
   });
@@ -1667,7 +1677,7 @@ test("MCP discovers tools and returns source data, cache hits, and proof coverag
   assert.deepEqual(context.items[givenKey].profile.tradeDemand, demand);
   assert.deepEqual(context.communityDiscussions.items[givenKey].postIds, [discussionId]);
   const publicContext = await publicClient.callTool({ name: "get_trade_context", arguments: {
-    give: { items: ["SKOTN"] }, proofLimit: 0,
+    give: { items: ["SKOTN"] }, proofLimit: 0, discussionLimit: 3,
   } });
   assert.deepEqual(publicContext.structuredContent.communityDiscussions.items[givenKey].postIds, [discussionId]);
   const withoutDiscussion = await call("get_trade_context", { give: { items: [assetId] }, proofLimit: 0, discussionLimit: 0 });
@@ -1677,7 +1687,7 @@ test("MCP discovers tools and returns source data, cache hits, and proof coverag
   assert.equal(context.give.totalValue, 24100);
   assert.equal(context.receive.effectiveRobux, 210);
   assert.equal(context.receive.totalValue, 22210);
-  assert.deepEqual(context.nominalWL, { rap: 2110, value: -1890 });
+  assert.deepEqual({ rap: context.nominalWL.rap, value: context.nominalWL.value }, { rap: 2110, value: -1890 });
   assert.equal(context.items["asset:9"].valueBasis, "rap");
   assert.deepEqual(context.items[givenKey].robloxResellerDepth, depth);
   assert.deepEqual(context.items[givenKey].profile.valuations, profile.valuations);
@@ -1708,6 +1718,9 @@ test("MCP discovers tools and returns source data, cache hits, and proof coverag
   assert.deepEqual(context.proofs[postId].screenshots, [storedScreenshot]);
   assert.deepEqual(context.proofs[postId].discord.attachmentLinks, [{ attachment, imageUrl: cdnUrl(imageId) }]);
   assert.deepEqual(context.items[givenKey].proofs.postIds, context.items["asset:9"].proofs.postIds);
+  const batch = await call("find_items", { queries: ["SKOTN", "Fixture Face", { query: "Fixture Face", serial: "3" }] });
+  assert.deepEqual(batch.results.map(({ query, items }) => [query, items.map(({ id, kind }) => [id, kind])]),
+    [["SKOTN", [[assetId, "asset"]]], ["Fixture Face", [["12345", "bundle"]]], ["Fixture Face", []]]);
 
   const byCopy = await call("get_trade_context", {
     give: { items: [{ collectibleInstanceId }] }, receive: { items: [{ query: "OL" }] }, proofLimit: 0,
@@ -1727,7 +1740,7 @@ test("MCP discovers tools and returns source data, cache hits, and proof coverag
   const iceValkKey = `asset:${iceValkId}`;
   assert.deepEqual(iceValk.give.items.map(({ item }) => item), [iceValkKey, iceValkKey]);
   assert.equal(iceValk.receive.items[0].item, iceValkKey);
-  assert.deepEqual(iceValk.nominalWL, { rap: -100000, value: -120000 });
+  assert.deepEqual({ rap: iceValk.nominalWL.rap, value: iceValk.nominalWL.value }, { rap: -100000, value: -120000 });
   assert.equal(iceValk.give.knownTotals, undefined);
 
   const partialNames = await call("get_trade_context", {
@@ -1745,8 +1758,9 @@ test("MCP discovers tools and returns source data, cache hits, and proof coverag
   assert.deepEqual(partialNames.receive.knownTotals, {
     itemRap: 100000, itemValue: 120000, totalRap: 100070, totalValue: 120070,
     missingRapCopies: 2, missingValueCopies: 2,
+    itemExitPrice: 100000, totalExitPrice: 100070, missingExitPriceCopies: 2,
   });
-  assert.deepEqual(partialNames.nominalWL, { rap: null, value: null });
+  assert.deepEqual({ rap: partialNames.nominalWL.rap, value: partialNames.nominalWL.value }, { rap: null, value: null });
 
   const screened = await call("get_trade_context", {
     give: { items: [{ id: assetId, uaid: "501" }, { id: assetId, uaid: "503" }] },
@@ -1755,7 +1769,7 @@ test("MCP discovers tools and returns source data, cache hits, and proof coverag
   });
   assert.equal(screened.ownership, undefined);
   assert.deepEqual(Object.keys(screened.items), [givenKey]);
-  assert.equal(screened.items[givenKey].profile.copyRisk, undefined);
+  assert.equal(screened.items[givenKey].copyRisk, undefined);
   const active = screened.give.items[0].copyRisk;
   assert.equal(active.ownership.status, "ok");
   const ownerSource = screened.sources[active.ownership.source];
@@ -1810,6 +1824,7 @@ test("MCP discovers tools and returns source data, cache hits, and proof coverag
 
   const mismatch = await call("get_trade_context", {
     give: { items: [{ id: "9", uaid }] }, receive: { items: [{ id: "777" }] }, proofLimit: 0, ownershipLimit: 1,
+    includeResellerListings: true,
   });
   assert.equal(mismatch.give.items[0].copyStatus, "mismatch");
   assert.deepEqual(mismatch.give.items[0].copyRisk.flags, []);
@@ -1860,7 +1875,7 @@ test("MCP discovers tools and returns source data, cache hits, and proof coverag
   assert.deepEqual(beyond.records, []);
   assert.equal(urls.length, requestCount);
   const reviewedContext = await call("get_trade_context", {
-    give: { items: [{ id: assetId, quantity: 2 }] }, receive: { items: ["Other Limited"] },
+    give: { items: [{ id: assetId, quantity: 2 }] }, receive: { items: ["Other Limited"] }, compact: false,
   });
   assert.deepEqual(Object.keys(reviewedContext.proofs), [postId]);
   assert.deepEqual(reviewedContext.proofs[postId].reviewed.robux, [0, null]);
@@ -1885,8 +1900,34 @@ test("MCP discovers tools and returns source data, cache hits, and proof coverag
   assert.equal(benchmark.historicalOverpay.sampleSize, 1);
   assert.equal(benchmark.historicalOverpay.median, 10040);
   assert.equal(benchmark.historicalOverpay.samples[0].postId, pricedPostId);
-  assert.equal(benchmark.historicalOverpay.sources[`asset:${fedoraId}`].status, "ok");
-  assert.equal(pricedContext.items[`asset:${fedoraId}`].profile.historicalOverpay, undefined);
+  assert.equal(benchmark.historicalOverpay.sources, undefined);
+  assert.equal(pricedContext.items[`asset:${fedoraId}`].profile, undefined);
+  assert.equal(benchmark.samples[0].side, "your_aligned_side");
+  assert.equal(benchmark.samples[0].youReceive - benchmark.samples[0].youPay, benchmark.median);
+  assert.equal(pricedContext.items[`asset:${iceValkId}`].recentMedianSalePrice, 100000);
+  assert.equal(pricedContext.receive.totalExitPrice, 100000);
+  assert.equal(pricedContext.nominalWL.exitPrice, 100000 - pricedContext.give.totalExitPrice);
+  const excludedContext = await call("get_trade_context", {
+    give: { items: [{ id: fedoraId, quantity: 2 }] }, receive: { items: [iceValkId] }, excludePostId: pricedPostId,
+  });
+  assert.equal(excludedContext.comparableOverpay.median, null);
+  assert.deepEqual(excludedContext.comparableOverpay.selfMatches, [
+    { postId: pricedPostId, selfMatch: true, reason: "excluded_post_id" },
+  ]);
+  assert.equal(excludedContext.proofs[pricedPostId], undefined);
+
+  const fiveItems = { give: { items: [assetId, biaId, fedoraId] }, receive: { items: [iceValkId, "9"] },
+    proofLimit: 1, discussionLimit: 0 };
+  const compactFive = await call("get_trade_context", fiveItems);
+  const fullFive = await call("get_trade_context", { ...fiveItems, compact: false });
+  assert.equal(Object.keys(compactFive.items).length, 5);
+  assert.equal(Object.keys(compactFive.proofs).length, 1);
+  assert.equal(compactFive.communityDiscussions, undefined);
+  assert.ok(Object.values(compactFive.items).every(({ sales, robloxResellerDepth, profile }) => !sales && !robloxResellerDepth && !profile));
+  assert.deepEqual(compactFive.nominalWL, fullFive.nominalWL);
+  assert.equal(compactFive.comparableOverpay.sampleSize, fullFive.comparableOverpay.sampleSize);
+  assert.equal(compactFive.comparableOverpay.median, fullFive.comparableOverpay.median);
+  assert.ok(JSON.stringify(compactFive).length < JSON.stringify(fullFive).length / 2);
   assert.equal((await client.callTool({ name: "get_item_stats", arguments: { id: "https://example.com" } })).isError, true);
   assert.equal((await originalFetch(endpoint, { method: "POST", headers: { Origin: "https://example.com" } })).status, 403);
 });
@@ -1944,6 +1985,19 @@ test("trade context OP benchmarks match a CF downgrade, deduplicate proofs, and 
     [["wrong-shape", "shared_main_items", -525]]);
   assert.deepEqual(stats.samples.map(({ match, overpay, dateBasis }) => [match, overpay, dateBasis]), [
     ["exact_baskets", 0, "reported_completion"], ["same_focal_item_and_shape", 100, "discord_post"],
+  ]);
+  const matchingCopy = { ...focal, serial: "45" };
+  const serialArgs = {
+    ...args, given: { ...args.given, items: args.given.items.map((entry) => ({ ...entry, serial: "45" })) },
+    proofRecords: new Map(proofRecords),
+  };
+  serialArgs.proofRecords.set("exact", { reviewed: { ...exact, baskets: [exact.baskets[0], [matchingCopy]] } });
+  serialArgs.proofRecords.set("same-image", { reviewed: exact });
+  const serialExcluded = await comparableOverpay({ ...serialArgs, readHistory });
+  assert.equal(serialExcluded.median, 100);
+  assert.deepEqual(serialExcluded.selfMatches.filter(({ postId }) => postId !== "self"), [
+    { postId: "exact", selfMatch: true, reason: "same_serial_in_exact_baskets" },
+    { postId: "same-image", selfMatch: true, reason: "same_proof_group" },
   ]);
   assert.deepEqual(reads.toSorted(), [focal.id, filler.id]);
   assert.deepEqual(stats.tradeFrequency.windows.map(({ observedTrades, exactBasketTrades, completionDatedTrades }) =>

@@ -29,7 +29,16 @@ function snapshot(source, row, feedAvailable, checkedAt) {
   return { ...observed(source, checkedAt ?? row.checkedAt), data: row };
 }
 
-export async function findItems({ query, limit, kind, exact = false, suggestPartials = false }) {
+export async function findItems(args) {
+  if (!args.queries) {
+    const { status, sources, results: [result] } = await findItemBatch([args], args.limit);
+    const { query, ...matches } = result;
+    return { status, sources, ...matches };
+  }
+  return findItemBatch(args.queries, args.limit);
+}
+
+async function findItemBatch(queries, limit) {
   const [feed, utility] = await Promise.all([market.readItemFeed(), readUtility()]);
   const names = new Map();
   for (const [key, item] of feed ?? []) {
@@ -40,6 +49,21 @@ export async function findItems({ query, limit, kind, exact = false, suggestPart
     const key = keyOf({ kind: "asset", id });
     if (!names.has(key)) names.set(key, { kind: "asset", id, name: item.name, acronym: item.acronym, provider: "RoUtility" });
   }
+  const status = !feed && !utility.items ? "unavailable" : "ok";
+  const sources = {
+    rolimons: { source: rolimonsFeed, status: feed ? "ok" : "unavailable",
+      checkedAt: feed?.size ? new Date(feed.values().next().value.checkedAt).toISOString() : null },
+    routility: { source: utilityFeed, status: utility.status, checkedAt: utility.checkedAt ?? null },
+  };
+  return { status, sources, results: queries.map((lookup) => {
+    const request = typeof lookup === "string" ? { query: lookup } : lookup;
+    return { query: request.query, ...rankItems(names, request, limit) };
+  }) };
+}
+
+function rankItems(names, { query, kind, serial, exact = false, suggestPartials = false }, limit) {
+  // Roblox serials identify asset copies. A serial alone does not verify copy identity.
+  kind ??= serial ? "asset" : undefined;
   const term = query.trim().toLowerCase();
   const alias = itemAliases.get(term);
   const matches = [];
@@ -55,12 +79,6 @@ export async function findItems({ query, limit, kind, exact = false, suggestPart
   const rank = (a, b) => a.score - b.score || a.item.name.localeCompare(b.item.name);
   matches.sort(rank);
   return {
-    status: !feed && !utility.items ? "unavailable" : "ok",
-    sources: {
-      rolimons: { source: rolimonsFeed, status: feed ? "ok" : "unavailable",
-        checkedAt: feed ? new Date(feed.values().next().value.checkedAt).toISOString() : null },
-      routility: { source: utilityFeed, status: utility.status, checkedAt: utility.checkedAt ?? null },
-    },
     total: matches.length, items: matches.slice(0, limit).map(({ item }) => item),
     ...(!matches.length && partials.length ? {
       suggestions: partials.sort(rank).slice(0, limit).map(({ item }) => item),
@@ -68,17 +86,17 @@ export async function findItems({ query, limit, kind, exact = false, suggestPart
   };
 }
 
-async function itemStats(item, detail) {
+async function itemStats(item, detail, includeResellerDepth) {
   const feedRequest = market.readItemFeed();
   const utilityRequest = item.kind === "asset" ? readUtility() : null;
   const bestListing = market.readBestListing(item);
-  const depth = Promise.all([bestListing, detail, feedRequest]).then(([listing, native, feed]) => {
+  const depth = includeResellerDepth ? Promise.all([bestListing, detail, feedRequest]).then(([listing, native, feed]) => {
     const id = copyIdOf(listing.collectibleId ?? native?.collectibleId);
     const row = feed?.get(keyOf(item));
     const rap = row?.rap ?? native?.rap ?? market.readResale(item).then(async (resale) =>
       resale.rap ?? (await utilityRequest)?.items?.get(item.id)?.rap);
     return resellerDepth(item, id && !idOf(id) ? id : null, listing.source ?? catalog, row?.value, rap);
-  });
+  }) : null;
   const [feed, utility, native, listing, itemPage, resellerSnapshot] = await Promise.all([
     feedRequest, utilityRequest, detail, bestListing, market.readItemPage(item), depth,
   ]);
@@ -120,9 +138,9 @@ export function getItemStats(item) {
   return itemStatsBatch([item])[0];
 }
 
-export function itemStatsBatch(items) {
+export function itemStatsBatch(items, { includeResellerDepth = true } = {}) {
   const details = market.readDetails(items);
-  return items.map((item, index) => itemStats(item, details.then((rows) => rows[index])));
+  return items.map((item, index) => itemStats(item, details.then((rows) => rows[index]), includeResellerDepth));
 }
 
 function readChanges(cache, source, parse, cacheSize, successTTL = itemTTL) {

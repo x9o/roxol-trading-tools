@@ -27,7 +27,7 @@ function compareValuations({ rolimons, routility }) {
   return { status: "ok", difference, percent: percent(difference, rolimons.value) };
 }
 
-function currentRap(stats, resale) {
+export function currentRap(stats, resale) {
   // Retain the common RAP basis used by trade context and reseller-depth benchmarks.
   for (const [provider, amount, snapshot] of [
     ["rolimons", stats.rolimons.data?.rap, stats.rolimons],
@@ -49,7 +49,7 @@ function roUtilitySupply(snapshot) {
 
 export async function getItemProfile(item, statsRequest = getItemStats(item), readAliases) {
   const resaleRequest = market.readResale(item);
-  const [stats, resale, marketSummary, tradeDemand] = await Promise.all([
+  const [stats, resale, marketSummary, { rating, ...tradeDemand }] = await Promise.all([
     statsRequest, resaleRequest, readMarketSummary(item, resaleRequest), getTradeDemand(item, readAliases),
   ]);
   const { rolimons, routility, roblox, robloxResellerDepth } = stats;

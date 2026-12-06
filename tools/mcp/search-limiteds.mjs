@@ -2,7 +2,7 @@ import { z } from "zod";
 import market from "../../extension/background/public-market.js";
 import targets from "../../extension/shared/market_targets.js";
 import { readValueChangeLog, rolimonsFeed, valueHistory } from "./data.mjs";
-import { changeReason, coveredValueLog, day, iso, measuredChange, percent, saleVolume, trackedCoversAll } from "./market-metrics.mjs";
+import { changeReason, coveredValueLog, day, iso, measuredChange, percent, salePriceSample, saleVolume, trackedCoversAll } from "./market-metrics.mjs";
 
 const historyBatchSize = 60;
 export const demandTierInput = z.enum(["Terrible", "Low", "Normal", "High", "Amazing"]);
@@ -69,9 +69,6 @@ function listing(detail) {
 function salesEvidence(item, tracked, from, now) {
   const sales = tracked.sales?.filter(({ time }) => time <= now) ?? [];
   const windowSales = sales.filter(({ time }) => time >= from);
-  const prices = windowSales.map(({ price }) => price).filter((price) => price > 0).sort((a, b) => a - b);
-  const middle = Math.floor(prices.length / 2);
-  const median = prices.length % 2 ? prices[middle] : (prices[middle - 1] + prices[middle]) / 2;
   return {
     status: tracked.status, source: targets.rolimonsSalesUrl(item),
     checkedAt: tracked.checkedAt ? iso(tracked.checkedAt) : null,
@@ -80,8 +77,7 @@ function salesEvidence(item, tracked, from, now) {
     oldestReturnedSaleAt: sales.length ? iso(sales.at(-1).time) : null,
     windowCovered: tracked.status === "ok" &&
       (sales.at(-1)?.time <= from || trackedCoversAll(tracked)),
-    pricedSalesInWindow: prices.length,
-    medianSalePrice: prices.length ? median : null,
+    ...salePriceSample(windowSales),
     latestTrackedSaleAt: sales.length ? iso(sales[0].time) : null,
     recentSales: sales.filter(({ price }) => price > 0).slice(0, 3).map(({ time, price }) => ({ at: iso(time), price })),
   };

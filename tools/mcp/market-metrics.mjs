@@ -4,6 +4,15 @@ export const day = 86_400_000;
 export const iso = (time) => new Date(time).toISOString();
 export const percent = (difference, base) => base > 0 ? 100 * difference / base : null;
 
+export function salePriceSample(sales) {
+  const prices = sales.map(({ price }) => price).filter((price) => price > 0).sort((a, b) => a - b);
+  const middle = Math.floor(prices.length / 2);
+  return {
+    pricedSalesInWindow: prices.length,
+    medianSalePrice: prices.length ? (prices[middle] + prices[Math.floor((prices.length - 1) / 2)]) / 2 : null,
+  };
+}
+
 export function coveredValueLog(log, cutoff, now) {
   return log?.oldest <= cutoff && log?.newest <= now ? log : null;
 }

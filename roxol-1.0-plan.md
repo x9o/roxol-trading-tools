@@ -16,6 +16,9 @@ Automate trade research, evaluation, and discovery while keeping trade execution
 - [x] Include wider same-main-item basket matches when close proofs are sparse. Guide both skills to inspect promising unparsed screenshots and use the wider proofs as market context.
 - [x] Include relevant community discussions in trade context on local MCP and the configured ChatGPT endpoint.
 - [x] Flag exact UAID matches in Rotility's stolen-item registry and distinguish active from disputed reports. Include RoUtility observation dates and coverage to help corroborate reports.
+- [x] Flag self-matched proof posts by trade ID, explicit post ID, or an aligned serial in exact baskets. Exclude linked duplicate evidence from the benchmark.
+- [x] Default to compact trade context with a proof display budget independent of sample statistics. Make detailed market evidence and discussions opt-in.
+- [x] Include 30-day tracked median sale prices and fee-adjusted basket totals on the exit-price basis.
 
 ### `get_market_history`
 
@@ -37,6 +40,8 @@ Automate trade research, evaluation, and discovery while keeping trade execution
 - [x] Use the full eligible 30-day proof sample in trade context.
 - [x] Check cached proof transcripts before opening images. Save what the assistant reads, including reference-only proofs, and keep only text in the proof cache. Migrate old cached screenshots to their existing text records.
 - [x] Advertise the transcript-saving tool with fixed-length array inputs for ChatGPT registration.
+- [x] Label the perspective and fee-adjusted amounts for context comps, item proof samples, and outbound candidates.
+- [x] Explain proof review save outcomes and accept visible serials on structured proof items.
 - [ ] Confirm ChatGPT accepts the updated transcript-saving tool after the running Roxol server is updated.
 
 ### `get_copy_history`
@@ -58,6 +63,9 @@ Automate trade research, evaluation, and discovery while keeping trade execution
 - [ ] Add historical stability filters based on volatility and past drops.
 
 ## 2. Add new MCP capabilities
+
+- [x] Batch item name lookups and accept serial hints to resolve asset-versus-bundle ambiguity.
+- [x] Remove the numeric swap rating from MCP responses while retaining its implementation and raw observations.
 
 - [x] Search Discord by item name, acronym, and alias. Return timestamped, deduplicated excerpts grouped by item with message links and per-channel coverage.
   - [x] Add Rolimon's `value-contributions` and enable only it and `value-discussion`. Keep the other channel definitions disabled.

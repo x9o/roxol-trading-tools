@@ -226,14 +226,23 @@ export function currentBasketValue(basket, feed) {
   return Number.isSafeInteger(total) ? total : null;
 }
 
-export function currentProofOverpay(proof, side, feed) {
+export function proofPerspective(proof, basketSide, side, give, receive) {
+  const outgoing = proof.afterFees?.robux?.[basketSide]?.offered;
+  const incoming = proof.afterFees?.robux?.[1 - basketSide]?.credited;
+  return { side, basketSide,
+    youPay: give != null && outgoing != null ? give + outgoing : null,
+    youReceive: receive != null && incoming != null ? receive + incoming : null };
+}
+
+export function currentProofOverpay(proof, side, feed, role) {
   const give = currentBasketValue(proof.baskets[side], feed);
   const receive = currentBasketValue(proof.baskets[1 - side], feed);
   const robux = proof.afterFees?.netRobux?.[side];
-  if (give == null || receive == null) return { overpay: null, reason: "missing_market_price" };
-  if (robux == null) return { overpay: null, reason: "unknown_robux_or_fee" };
+  const perspective = proofPerspective(proof, side, role, give, receive);
+  if (give == null || receive == null) return { ...perspective, overpay: null, reason: "missing_market_price" };
+  if (robux == null) return { ...perspective, overpay: null, reason: "unknown_robux_or_fee" };
   const net = receive - give + robux;
-  return Number.isSafeInteger(net) ? { overpay: net } : { overpay: null, reason: "invalid_overpay" };
+  return { ...perspective, ...(Number.isSafeInteger(net) ? { overpay: net } : { overpay: null, reason: "invalid_overpay" }) };
 }
 
 export async function comparableProofGroups(posts, pagePostIds, itemKeys, screenshots) {
@@ -267,11 +276,15 @@ export async function comparableProofGroups(posts, pagePostIds, itemKeys, screen
     const ordered = group.toSorted((a, b) => a.order - b.order);
     const evidence = ordered.map(({ reference }) => reference);
     const [tradeId] = ids;
-    const prices = ordered.map(({ proof, side }) => side === null ? { overpay: null, reason: "item_on_both_sides" } :
-      currentProofOverpay(proof, side, feed));
+    const prices = ordered.map(({ proof, side, reference }) => side === null
+      ? { reference, overpay: null, reason: "item_on_both_sides", side: "giving_searched_item",
+        basketSide: null, youPay: null, youReceive: null }
+      : { reference, ...currentProofOverpay(proof, side, feed, "giving_searched_item") });
     const priced = prices.filter(({ overpay }) => overpay !== null);
-    const price = priced.some(({ overpay }) => overpay !== priced[0].overpay)
-      ? { overpay: null, reason: "conflicting_proof_amounts" } : priced[0] ?? prices[0];
+    const { reference: pricedEvidence, ...selected } = priced[0] ?? prices[0];
+    const price = priced.some(({ overpay }) => overpay !== selected.overpay)
+      ? { ...selected, basketSide: null, youPay: null, youReceive: null, overpay: null, reason: "conflicting_proof_amounts" }
+      : { ...selected, pricedEvidence };
     records.push({ order: ordered[0].order, representative: evidence[0], evidence, ...(tradeId ? { tradeId } : {}), ...price });
   }
   const values = records.flatMap(({ overpay }) => overpay === null ? [] : [overpay]).sort((a, b) => a - b);

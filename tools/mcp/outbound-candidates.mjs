@@ -207,6 +207,7 @@ export async function buildOutboundCandidates({ myAssets, partnerAssets, pricesB
       receive.items.map(({ uaid }) => uaid).sort(), receiveAmount]);
     if (candidateKeys.has(key)) return;
     const candidate = { give: offer, receive: request, giveTotal, receiveTotal, overpay,
+      side: "you", youPay: giveTotal, youReceive: receiveTotal,
       ...shape, unknownHoldUaids: [...give.unknownHoldUaids, ...receive.unknownHoldUaids],
       ...(rapOnlyAdds.size && { rapOnlyAddAssetIds: [...rapOnlyAdds] }) };
     if (candidates.length === limit) {
