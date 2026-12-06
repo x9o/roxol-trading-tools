@@ -4,9 +4,9 @@
 
 <h1 align="center">Roxol</h1>
 
-Roxol helps you research Roblox Limiteds and compare trades. The Chrome and Edge extension adds market data to Roblox. The Roxol MCP connector brings that data into ChatGPT, and the Roxol Trade Analysis skill uses it to assess offers and completed trades.
+Roxol helps you research Roblox Limiteds, assess trades, and find new offers. The Chrome and Edge extension adds market data, trade alerts, and avatar tools to Roblox. The Roxol MCP connector brings market research into ChatGPT for the Trade Analysis and Outbound Trading skills. A separate Edge deal watcher tracks discounted listings.
 
-[Install the extension](#install-the-extension) · [Marketplace](#marketplace) · [Trades](#trades) · [Connect Roxol MCP](#connect-roxol-mcp) · [Trade Analysis skill](#roxol-trade-analysis-skill)
+[Install the extension](#install-the-extension) · [Marketplace](#marketplace) · [Avatar Editor](#avatar-editor) · [Trades](#trades) · [Connect Roxol MCP](#connect-roxol-mcp) · [Trade Analysis](#roxol-trade-analysis-skill) · [Outbound Trading](#roxol-outbound-trading-skill) · [Deal watcher](#deal-watcher)
 
 ## Install the extension
 
@@ -23,11 +23,9 @@ The browser toolbar and popup display Roxol's circular logo. If you update an ex
 
 ### Roblox account access
 
-Roxol is read-only with respect to your Roblox account. You use Roblox’s own controls to buy items, change account settings, or send, accept, decline, and cancel trades.
+You use Roblox’s own controls to buy items, change account settings, or send, accept, decline, and cancel trades. In the Avatar Editor, Roblox saves outfit changes made with Roxol’s multi-equip feature.
 
 Your browser attaches your Roblox session cookie when Roxol asks Roblox for the account ID to tell which side of a trade is yours, reads trade details, or checks whether you can trade with another user. Roxol has no permission to access cookies through the extension API and never reads, copies, stores, or forwards the cookie itself. Public market lookups omit cookies. [Account and trade reads](extension/background/background.js) · [Trade eligibility check](extension/background/market.js) · [Public market requests](extension/background/public-market.js)
-
-Roblox makes its own enforcement decisions. Roxol’s read-only design cannot guarantee how Roblox will treat extension use.
 
 ## Marketplace
 
@@ -35,6 +33,7 @@ Open a Limited in Roblox Marketplace to check its price, recent sales, and obser
 
 - **Item metrics.** Supported Marketplace cards and item or bundle pages show **RAP** (Recent Average Price), Rolimon's assigned **Value** or a labeled fallback, and demand or average daily sales where available. Look for trend, rare, and projected indicators. **Might raise** and **Might drop** are Roxol estimates based on current RAP thresholds. On the listing, compare Roblox's **Best Price** with RAP and assigned Value when available. Marketplace listings label the first value **Rolimon Value**. Limited asset listings show **RoUtility Value** immediately below it when the live feed returns a positive value, with the official RoUtility icon. Use **RoUtility on item listings** in the popup to hide or show that line while **Item value** is enabled.
 - **Sales history.** Hover over or focus **Sales history** for a preview, or select it to open the full viewer. Inspect tracked sale dates, estimated sale prices, and RAP before and after each sale. The viewer compares medians for the last 10 and 30 tracked sales with Value and Best Price, and shows Roblox daily resale prices and volume where available.
+- **3D previews and try-on.** In the toolbar popup under **Marketplace previews**, use **Custom 3D renderer** to enable the item-page 3D controls. Turn on **Hover try-on preview** to try on a supported item by resting the pointer on its thumbnail. The renderer supports rotation and animation previews where available.
 
 ![Silver King of the Night Marketplace listing with Best Price comparisons, Value, demand, and the recent sales preview](docs/screenshots/marketplace-sales-preview.png)
 
@@ -58,6 +57,10 @@ Supported Roblox profiles and inventories also show RAP and Value totals for loa
 
 ![Roblox profile Collections with Roxol Value, demand badges, and sales history buttons on Limited cards](docs/screenshots/profile-collections.png)
 
+## Avatar Editor
+
+Open Roblox’s Avatar Editor and use **Search avatar items** to find items in the active category. Select accessories or layered clothing with regular clicks to equip multiple items in the same category within the supported limits. Roblox handles outfit saving and updates the avatar preview.
+
 ## Trades
 
 Sign in and open Roblox **Trades**. Roxol adds comparisons to the trade lists, the selected trade, and the send and counter forms.
@@ -69,22 +72,34 @@ Sign in and open Roblox **Trades**. Roxol adds comparisons to the trade lists, t
 
 ![Completed Roblox trade showing both offers, Robux after fees, demand, and gains in RAP, Rolimon’s Value, and RoUtility Value](docs/screenshots/roblox-trades.png)
 
+### Trade notifications
+
+In the toolbar popup, enable desktop alerts for **Inbound trades**, **Declined outbound trades**, or **Completed trades** under **Trade notifications**. Click an alert to open the relevant Roblox Trades tab. Roxol selects the trade when its row loads.
+
+- **Discord.** Save a Discord webhook URL in **Inbound webhook** to receive new inbound trade embeds with Rolimon’s Value, RoUtility Value, and RAP gains or losses. **Send test notification** also sends a sample embed when a webhook URL is saved.
+- **Grok Bot.** Select **Configure Grok Bot webhook** to open Roxol settings, save your routine’s HTTPS POST URL and key, and allow access to its host. Roxol sends new inbound trade baskets to the configured routine.
+
 ## Connect Roxol MCP
 
 Roxol's Model Context Protocol (MCP) server gives ChatGPT live market lookups from Roblox, Rolimon's, and RoUtility. It also searches the `value-requests` channel in Rolimon's official Discord directly for proofed trades. It runs separately from the browser extension. For trade comparisons, give it both offers and any Robux on each side. A private Roblox trade ID alone is insufficient.
 
 Whole-trade context includes reseller depth for every distinct item. It shows up to 20 cheapest active asking prices, counts of all listings and those below assigned Rolimon's Value or RAP, and how far the lowest observed ask is above or below each benchmark. You can also request reseller depth for a single item. [Item stats and reseller depth](tools/mcp/README.md#item-stats-and-reseller-depth)
 
-Use `search_trade_ads` to search Rolimon's and RoUtility together by offered or requested item, upgrade or downgrade tag, basket Value, and ad age. Results include the advertiser's username and a direct Roblox trade-page link where available. Ask ChatGPT to compare promising matches with Roxol's item statistics and completed-trade proofs. [Trade ad search](tools/mcp/README.md#search-trade-ads)
+Use `search_trade_ads` to search Rolimon’s and RoUtility by offered or requested item, upgrade or downgrade tag, basket Value, ad age, and compatibility with a supplied inventory. Results include the advertiser’s username and a direct Roblox trade-page link where available. [Trade ad search](tools/mcp/README.md#search-trade-ads)
 
 | What you can ask for | What Roxol can retrieve |
 | --- | --- |
 | “Look up Black Iron Antlers.” | Find a Limited by name, acronym, or ID and look up RAP, Value, demand, supply, and Best Price where available. |
+| “How easy is this Limited to trade or resell?” | The shared item profile includes separate provider Values, a trade-demand rating based on observed swaps where coverage supports it, and 7- and 30-day sales and price trends, reseller depth, volatility, and available supply figures. |
 | “Show the 10 most liquid Limiteds at 100k–250k Value with High or Amazing demand.” | Rank Limiteds by sales volume, price, Value or RAP change, or discount to Value. Compare each item's ranking metric with recent sales and the current lowest resale ask. |
 | “Show recent resale activity for this item.” | Rolimon's tracked sales and Value changes, plus Roblox daily resale prices and volume. |
 | “Compare these two offers.” | A trade summary with fee-adjusted RAP and Value differences, recent market activity, and related proof posts where available. |
-| “Show me up to 30 trade proofs for BIA.” | Proofed trades from the `value-requests` channel in Rolimon's official Discord, with links that open the proof screenshots directly when available. Roxol also returns captions and can optionally transcribe and index screenshots with server-side vision configured. |
-| “Check this copy's ownership history.” | RoUtility's tracked ownership changes for a UAID or collectible instance UUID. RoUtility also provides item-level transfer observations. |
+| “Show me up to 30 trade proofs for BIA.” | Proofed trades from Rolimon’s `value-requests` channel, with original screenshot links and saved transcripts where available. Roxol deduplicates comparable trades before summarizing overpay. |
+| “What are traders saying about this item?” | Grouped conversations from Rolimon’s `value-discussion` and `value-contributions` channels, with original message links and sample coverage. |
+| “Check this copy's ownership history.” | RoUtility’s tracked ownership changes for a UAID or collectible instance UUID, plus exact-UAID matches in Rotility’s active or disputed stolen-item reports where available. |
+| “Find owners of this item or look up this trader’s Limiteds.” | Public RoUtility owner records and Rolimon’s inventories by exact Roblox username or user ID, with copy IDs and reported holds where available. |
+
+Roxol refreshes cached Discord proof searches for recently used items and reuses saved text from reviewed screenshots. When the connector exposes `record_reviewed_proof`, the skills can save new reviews as text for later lookups. [Trade proof setup](tools/mcp/README.md#trade-proofs)
 
 ### Get started on Windows
 
@@ -105,7 +120,7 @@ Ranked Value searches use Rolimon's shared asset and bundle changelog to compare
 
 ## Roxol Trade Analysis skill
 
-The bundled **Roxol Trade Analysis** skill assesses a trade screenshot or written offer from your perspective. It opens with a **Win**, **Fair**, or **Loss** verdict, its confidence, and the fee-adjusted overpay you pay or receive. It benchmarks that amount against recent same-direction trade proofs, with a linked table of the strongest comparisons and a count of independent deals. The analysis uses demand, recorded sale prices and frequency, Value changes, and projection flags to explain how each basket affects the call. When your screenshot shows both baskets, the analysis skips the item recap.
+The bundled **Roxol Trade Analysis** skill assesses a trade screenshot or written offer from your perspective. It leads with **W**, **L**, or **FAIR**, the fee-adjusted overpay, and the reasons that drive the verdict. It compares Rolimon’s and RoUtility totals, trade demand, resale liquidity, and relevant completed trades. For a dated completed trade, it judges the exchange using evidence available by completion. If you share copy IDs, it can flag material ownership concerns alongside the verdict.
 
 1. Download the [Roxol Trade Analysis skill ZIP](skills/roxol-trade-analysis.zip).
 2. In a ChatGPT workspace with skill uploads enabled, open **Plugins → Skills → Add → Upload from your computer** and upload the ZIP.
@@ -116,13 +131,23 @@ The bundled **Roxol Trade Analysis** skill assesses a trade screenshot or writte
 
 ![Continuation of the same trade analysis, comparing sale frequency, RAP, and Value history for JJ and Fall Peri](docs/screenshots/trade-analysis-market-context.png)
 
-## Planned features
+## Roxol Outbound Trading skill
 
-- Expanded trade search, inventory checks, and alerts. [Trade feature plans](TRADE_UI_PLAN.md)
+The bundled **Roxol Outbound Trading** skill finds and ranks upgrade or downgrade offers for manual review. Start with your Roblox username and a target item, a named trade partner, or a goal for your inventory. You can also give it a shortlist to compare. Specify any requested items, demand tiers, Robux terms, or maximum overpay. The default search looks for offers that can improve your trading position.
+
+Roxol uses public inventories, owner records, and trade ads to find partners, then builds baskets and ranks them by market terms, item availability, and fit with the partner’s advertised preferences. You review and send the offer in Roblox.
+
+1. Download the [Roxol Outbound Trading skill ZIP](skills/roxol-outbound-trading.zip) and upload it using the same **Plugins → Skills → Add → Upload from your computer** menu.
+2. Make **@Roxol** available and ask for an offer. For example, “Find a downgrade from my inventory into High or Amazing demand. My Roblox username is …” [Skill source](skills/roxol-outbound-trading/SKILL.md)
+
+## Deal watcher
+
+The standalone Windows deal watcher monitors the Rolimon’s and RoUtility deals pages in Microsoft Edge for Limiteds listed below their displayed Value. Use its local dashboard to choose items and discount thresholds, preview matches, or send them to Discord. Each alert links to the listing for manual review and purchase. [Deal watcher setup](tools/roblox-limited-sniper/README.md)
 
 ## Project links
 
 - [MCP server setup and tools](tools/mcp/README.md)
+- [Roxol development plan](roxol-1.0-plan.md)
 - [Headless Edge verification for contributors](AGENTS.md#browser-verification-and-screenshots)
 
 ## Credits
@@ -131,4 +156,4 @@ Developed by **xolo** ([@x9o on GitHub](https://github.com/x9o), **@xo1o** on Di
 
 ## Open-source policy
 
-Roxol is free and open source. Anyone can use Roxol and reuse its original code for free. The vendored Nevos helpers have their own license. [Nevos license](extension/vendor/nevos/LICENSE)
+Roxol is free and open source. Anyone can use Roxol and reuse its original code for free. The vendored Nevos helpers and RoAvatar renderer have their own licenses. [Nevos license](extension/vendor/nevos/LICENSE) · [RoAvatar renderer notices](extension/vendor/roavatar/NOTICE.md)

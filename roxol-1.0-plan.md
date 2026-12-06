@@ -242,6 +242,10 @@ The inbound skill uses the [shared item profile](#3-build-the-shared-item-assess
 - [x] Verify item rendering, rotation, and popup switches in Edge.
 - [ ] Verify outfit rendering with a signed-in Roblox account and protected avatar meshes.
 
+## Documentation
+
+- [x] Update the root README with the shipped MCP research tools, outbound skill, trade notifications, Avatar Editor features, Marketplace 3D previews, and deal watcher.
+
 ## Development order
 
 1. Update existing MCP tools and deterministic analytics.
