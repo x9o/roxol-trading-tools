@@ -161,6 +161,9 @@ The inbound skill uses the [shared item profile](#3-build-the-shared-item-assess
 - [x] Lead with a plain W, L, or FAIR and a few short reasons. Keep the full calculations and evidence checks, and surface only limitations that could change the decision.
 - [x] Use the shared profile for provider valuations, RAP, liquidity, and price changes. Use trade context for basket-level overpay and proofs, and check risk on each identified copy. Update the installable ZIP.
 - [x] Verify the first profile integration on the historical, provider-disagreement, and copy-risk cases.
+- [x] Screen proofs for self-matches, cap screenshot opens, resolve proof item IDs in a batch, and save reviewed terms once. Report every comp from the user's side.
+- [x] Show Rolimon's Value, RoUtility Value, RAP, and median sale-price math. Use supported exit evidence to resolve Value disagreements and reserve FAIR for trades with no material edge.
+- [x] Preserve verdict-first formatting on follow-ups, explain evidence changes or reweighting after pushback, and check post-completion Value changes separately from the historical verdict.
 
 ### Market analytics integration
 

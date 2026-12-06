@@ -27,7 +27,7 @@
 
 ## Provider price comparisons
 
-- For a current trade, read `profile.valuations.rolimons.value` and `profile.valuations.routility.value` with their own statuses and timestamps. An unassigned Value, an unsupported source, and a failed lookup all warrant a labeled RAP fallback when RAP is available. Distinguish those cases when they affect coverage.
+- For a current trade, start from the compact `rolimonsValue`, `routilityValue`, and `rap`. Use `profile.valuations` when you need provider statuses or timestamps. An unassigned Value, an unsupported source, and a failed lookup all warrant a labeled RAP fallback when RAP is available. Distinguish those cases when they affect coverage.
 - Build each provider's totals from its own published Values. For a missing Value, use `profile.rap.amount` as the common fallback. Identify which copies use RAP and cite `profile.rap.provider` if it explains a material difference. If both Value and RAP are missing for an item, report the affected total as incomplete. A result based entirely on RAP gets a single RAP label. State when one provider has no usable Value or when a material part of its basket relies on RAP.
 - Use the same quantities and fee-adjusted Robux for both totals. Explain which line items account for the difference. Prefer evidence that reflects the relevant trade terms and period. When checking reseller depth, `listingsBelowValue` and `lowestAskVsValuePercent` use assigned Rolimon's Value. Use the observed ask prices directly to assess a RoUtility figure. Treat a disagreement as unresolved if market evidence cannot distinguish the two bases and the difference could change the verdict.
 - For a historical trade, build each total from dated values or RAP supported at the cutoff. Use one available historical basis if that is all the evidence supports. A current provider snapshot belongs in hindsight.
@@ -42,7 +42,7 @@
 
 | Tool | Use when |
 | --- | --- |
-| `find_items` | An exact-name lookup gave no match or multiple matches. Check the candidate name and kind before passing a resolved ID to another tool. |
+| `find_items` | Resolve outstanding names in one `queries` batch. Each entry accepts a name or an object with `query` and optional `kind` or `serial`. Check the name and kind before using the ID. |
 | `get_item_profile` | Retrieve a standalone current profile for a resolved item outside the original trade context. |
 | `get_item_stats` | Clarify pricing, supply, or demand beyond the profile and compact snapshot. |
 | `get_market_history` | Use `rolimons_value_changes` for a dated benchmark, `rolimons_sales` for individual sales with RAP context when available, or `roblox_resale` for daily price and volume. For a past trade, screen dated records by the trade cutoff. |

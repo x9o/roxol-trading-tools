@@ -23,7 +23,7 @@ Apply [user directives](directives.md) before selecting any follow-up.
 ## Present the evidence and overpay
 
 - Lead the reasons with what decides the verdict or ranking. Use plain trading language and put the link for a material claim at the end of its bullet. Use the original proof, sale series, listing, ad, or Discord message that supports the claim. State any material evidence gap once in specific terms, such as “Two close trades show the Robux amount.” Skip generic verification and official-status caveats.
-- When there is a useful numeric OP benchmark, use the [OP phrasing](math.md) and where it sits among the reviewed trades. Show the observed range or median and sample size. For example, “You pay 3k OP. Five close upgrades paid 1k–5k, with a 2.5k median.” One or two proofs can be shown as individual deals.
+- When there is a useful numeric OP benchmark, use the [OP phrasing](math.md) and show where the offer sits among the reviewed trades. Keep every amount aligned to the user's side. For example, “You pay 3k OP on this offer. Across five close upgrades, you paid 1k–5k OP, with a 2.5k median.” One or two proofs can be shown as individual deals.
 - If an inline chart tool exists, optionally plot the reviewed proof amounts on one horizontal OP axis and label the offer, price basis, and sample size. Use only distinct, directly reviewed deals comparable on direction and price basis. With a small sample, use a count such as “3 of 5 paid less” if it clarifies the offer. Otherwise keep the textual comparison. Use the existing proof review and avoid extra lookups just to fill a chart.
 
 ## Check copy history last
