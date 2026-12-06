@@ -19,7 +19,7 @@ from urllib.parse import unquote, urlsplit
 SKILLS = Path("skills")
 ANALYSIS = "roxol-trade-analysis"
 OUTBOUND = "roxol-outbound-trading"
-SHARED = ("connector.md", "comparables.md", "item-assessment.md", "math.md")
+SHARED = ("connector.md", "comparables.md", "directives.md", "item-assessment.md", "math.md")
 DESTINATION = r'<([^>\n]+)>|((?:\\.|[^\s()<>\\]|\([^()\n]*\))+)'
 INLINE = re.compile(r"\]\(\s*(?:" + DESTINATION + r")")
 REFERENCE = re.compile(r"(?m)^[ ]{0,3}\[[^]\n]+\]:[ \t]*(?:" + DESTINATION + r")")

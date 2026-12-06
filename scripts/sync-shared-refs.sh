@@ -2,7 +2,7 @@
 set -euo pipefail
 cd -- "$(dirname -- "$0")/../skills"
 
-for file in connector.md comparables.md item-assessment.md math.md; do
+for file in connector.md comparables.md directives.md item-assessment.md math.md; do
     source_file="roxol-trade-analysis/references/$file"
     destination="roxol-outbound-trading/references/$file"
     test -f "$source_file"

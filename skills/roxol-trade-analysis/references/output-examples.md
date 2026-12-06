@@ -14,6 +14,19 @@ Counter
 
 ⚠️ Copy check — The offered Glass Comet UAID matches an active report. [Copy report](https://example.com/copy-placeholder)
 
+## Live pending inbound with user directives
+
+🟢 WIN
+
+Accept
+
+**Skipped per request** — Copy history not independently checked. Community sentiment not assessed.
+
+- Both main pieces have similar observed swap demand, and the offer adds a 4k premium. [Swap observations](https://example.com/swaps-placeholder)
+- Rolimon’s Value — You receive 4k OP.
+- RoUtility Value — You receive 4k OP.
+- Offered UAIDs 123456789 and 234567890 were verified per user.
+
 ## Historical completed trade
 
 🔴 LOSS

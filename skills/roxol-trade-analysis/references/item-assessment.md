@@ -4,6 +4,8 @@ Use this method to assess an inbound exchange or compare outbound candidates. St
 
 ## Choose follow-up evidence
 
+Apply [user directives](directives.md) before selecting any follow-up.
+
 1. Read what `get_trade_context` already returned for both sides. Check [trade totals](math.md), demand, comparable leads, and community excerpts. For outbound, include the relevant ads and inventory snapshots already retrieved.
 2. Identify the unanswered question most likely to change the decision. Use the closest source below and reassess before expanding the search. Use [the connector guide](connector.md#targeted-follow-up) for tool details.
 
@@ -25,6 +27,7 @@ Use this method to assess an inbound exchange or compare outbound candidates. St
 
 ## Check copy history last
 
+- If the user already verified the copy, follow the [copy directive](directives.md#directive-table). Skip `get_copy_history` and the final copy-check line for it. Report any material risk already returned in a reason bullet.
 - Fix the market verdict or ranking before reviewing ownership or registry evidence. For known copies, reuse any results already retrieved, or call `get_copy_history` once per distinct copy. Match the returned asset and copy identifiers to the offered copy before citing a result. Check ownership observations and exact-UAID reports separately. Distinguish active and disputed reports, and describe tracker dates as observations. For a historical trade, label a finding from today's check as current.
 - Put material findings on the final line under **⚠️ Copy check**. Name the copy or offer, link the report or tracker when available, and state any action. A confirmed active report or unresolved identity conflict calls for a different copy or identity confirmation before using the offer. A reported hold or public inventory eligibility is an availability check. Copy history leaves the trade verdict and market ranking fixed. Skip the line when there is no material finding or coverage gap.
 

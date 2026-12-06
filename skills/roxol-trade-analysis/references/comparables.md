@@ -2,6 +2,7 @@
 
 ## Start with the index
 
+- Apply the [proof directive](directives.md#directive-table) before looking up, opening, or saving proofs.
 - Start with `comparableOverpay` and expand with `get_trade_proofs` when closer comps could change the verdict, ranking, opening offer, or maximum OP.
 - Screen the indexed terms for direction and basket fit. Use them to shortlist proofs and estimate a preliminary range only. Label that range indexed or parsed and include the sample size. Keep direct and nearby samples distinct.
 - Use a proof for the completed-trade benchmark or decision only when a reviewed record or direct image review supports its material terms.
