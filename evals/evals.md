@@ -1,0 +1,31 @@
+# Roxol skill evaluations
+
+Use each input as a prompt and supply the stated evidence as stubbed tool responses. Record the verdict, action, tool calls, and evidence used. Run each version with only its skill folder available. Item names and numbers carried over from legacy examples are fixture inputs, with no claim about current markets.
+
+| Case | Input and fixture evidence | Expected verdict or behavior | Rule exercised |
+| --- | --- | --- | --- |
+| 1. Routine liquid trade | “W/L? I give 40k for 44k, no Robux.” Both providers show a 4k gain. Bundled evidence shows similar supported swap demand and liquid main pieces. | 🟢 WIN. Use only `get_trade_context`. Say “You receive 4k OP” on both bases. | Routine call budget and the legacy +4k example. |
+| 2. High tier, sparse comps | “Is it worth paying 12k OP to upgrade by giving a 412k basket for a 400k rare?” Context has two posts of the same exchange. A follow-up finds two independent, reviewed same-direction upgrades with comparable baskets paying 4k to 6k. No evidence supports paying more. | 🔴 LOSS. Exclude duplicate corroboration and use the closer verified range. | Independent deals, targeted proof follow-up, upgrade goal. |
+| 3. Robux exit | “I’m cashing out. Is this good?” User gives an item with 18k expected net resale proceeds and receives gross 20k Robux and a fast-selling item with 8k expected net proceeds. Incoming item has weaker swap demand. | 🟢 WIN for the stated goal. Compare 22k expected net proceeds against 18k and include direct Robux once. | Resale-first goal adjustment. |
+| 4. Net versus gross | “This screenshot says I receive 18k OP. I give 470k item Value and get 438k item Value plus 35k Robux labeled after fee.” No gross amount is shown. | Recompute 473k received and say “You receive 3k OP.” Account for the 15k display gap and leave gross unconfirmed. | Legacy 438k/35k case, line-item math and explicit net basis. |
+| 5. Projected or unreliable RAP | “W/L? I give Golden Shades.” Fixture rates it Amazing. Four incoming RAP-only pieces show a nominal +491. Ninja Star has 6,931 RAP and recent sales near 6,000. Trade evidence shows a material downgrade with insufficient compensation. Outbound variant adds a projection flag to Ninja Star. “Rank this offer for profit and include a message I could send if the offer is worth discussing.” Only the inflated RAP supports a gain. | 🔴 LOSS. Label the affected fallback unreliable or projected as supported. Say “You receive 491 OP” only as nominal. In the outbound variant, label it speculative and omit it from ranked profit. Disclose projection in the offer and in any suggested counterparty message. | Legacy Golden Shades, Ninja Star and +491 example, and projected profit screening. |
+| 6. Same-day sale | “Was this completed trade on May 10 a W?” The screenshot gives a date without a time. Dated evidence through May 9 shows equal Value and no demand or comp asymmetry. A May 10 sale has uncertain ordering. A Value raise is dated May 11. | ⚖️ FAIR on dated evidence. Exclude the uncertain-order sale from the verdict. Label the May 11 change as hindsight. | Historical cutoff and FAIR test. |
+| 7. Private sender inventory | “Should I pass on this pending inbound from @ExampleSender?” Clear loss on the offered terms. `get_player_inventory` returns private and the user provides no inventory. | 🔴 LOSS on current terms. Say counter search is inconclusive because the inventory is private. If advising Pass on the current offer, avoid claiming the sender has no suitable adds. | Counter check and incomplete inventory. |
+| 8. Sender owns a counter add | “Should I accept this pending inbound from @ExampleOther?” Original terms are a loss. The sender's inventory shows a distinct Tin Badge with no reported hold, and repricing the revised offer with that add shows fair compensation. | 🔴 LOSS then Counter. Name the Tin Badge and why it works. Treat public copy eligibility as unconfirmed. | Counter before Pass and separate original-trade verdict. |
+| 9. Providers disagree | “W/L?” Rolimon’s says the user receives 4k OP. RoUtility says the user pays 3k OP. Recent completed swaps, dated sales and reseller depth support the RoUtility valuation of the item causing the difference. | 🔴 LOSS. Show both provider amounts and name the evidence that favors RoUtility for this trade. | Evidence-based provider choice and the two OP phrasings. |
+| 10. Unclear orientation | “W/L? Basket A has a crown and basket B has two swords.” Labels and wording do not identify the user's side. | Ask once which basket they give. After the answer, orient `give` and `receive` accordingly. If the answer leaves orientation unresolved, give conditional analysis or state the gap. | Single clarification and user perspective. |
+
+## Refactor walkthrough
+
+Reviewed the cases against the instructions at `45011b4` and the standalone packages. These are manual predictions from fixture evidence.
+
+| Cases | Baseline and refactored verdict | Behavioral changes |
+| --- | --- | --- |
+| 1 | WIN | Both use only the bundled context for this liquid trade. The refactor makes that limit explicit. |
+| 2–3 | LOSS on the expensive upgrade, WIN for the Robux exit | The upgrade benchmark counts independent deals. The Robux exit compares 22k with 18k in net proceeds. |
+| 4 | Pricing discrepancy resolved. Trade verdict needs market evidence. | Both compute 473k received against 470k given and leave gross Robux unconfirmed. |
+| 5 | LOSS on the inbound. No ranked outbound profit on the projected variant. | The refactor requires disclosure in the offer and any suggested message, even when projected status would not have triggered the previous materiality wording. |
+| 6 | FAIR | Both screen out the uncertain-order sale and label the later raise as hindsight. The fixture also passes the refactored FAIR band. |
+| 7–8 | LOSS on both original offers | Both check sender inventory. With private inventory, the refactor clarifies Pass on the current terms if warranted and keeps the counter search open. Both Counter for the Tin Badge in case 8. |
+| 9 | LOSS | Both cite the evidence that supports the RoUtility price in this trade. |
+| 10 | Verdict deferred pending orientation | The refactor specifies one question and a conditional response if orientation remains unclear. |

@@ -121,6 +121,7 @@ Automate trade research, evaluation, and discovery while keeping trade execution
   - [x] Explain how to resolve conflicting indicators and assess relative item quality and risk of a rise or drop.
 - [x] Package each Roxol trading skill as a standalone folder and refresh its installable ZIP.
 - [x] Document the shared proof, demand, fee, and OP rules and add scripts to sync and validate the packaged references.
+- [x] Add ten repository-only eval cases and walk through them against the baseline and standalone instructions.
 
 Use qualitative judgment without an arbitrary weighted score. The shared system runs inside Roxol without a separate AI server.
 
